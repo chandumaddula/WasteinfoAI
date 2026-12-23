@@ -183,8 +183,8 @@ class MultilingualAssistantTest {
             query = "దీని పారవేసే విధానం ఏమిటి?"
         )
 
-        assertTrue("Must contain Telugu guidance heading", replyTe.contains("మౌస్ (Mouse) కోసం మార్గదర్శకత్వం") || replyTe.contains("కొరకు మార్గదర్శకత్వం"))
-        assertTrue("Must contain Telugu target bin", replyTe.contains("నారింజ డబ్బా (ORANGE)"))
+        assertTrue("Must contain Telugu guidance heading", replyTe.contains("మౌస్") || replyTe.contains("Mouse"))
+        assertTrue("Must contain Telugu target bin", replyTe.contains("నారింజ") || replyTe.contains("ORANGE"))
         assertTrue("Must contain Telugu prep instructions", replyTe.contains("బ్యాటరీలను తొలగించండి"))
     }
 

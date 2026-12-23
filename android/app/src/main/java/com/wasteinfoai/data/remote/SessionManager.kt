@@ -20,6 +20,10 @@ class SessionManager(context: Context) {
         private const val KEY_ROLE = "user_role"
         private const val KEY_DISPLAY_NAME = "display_name"
         private const val KEY_CATEGORY = "user_category"
+        private const val KEY_PHONE = "user_phone"
+        private const val KEY_ADDRESS = "user_address"
+        private const val KEY_BIO = "user_bio"
+        private const val KEY_PHOTO_PATH = "user_photo_path"
         private const val KEY_SERVER_URL = "server_base_url"
         private const val KEY_OFFLINE_MODE = "offline_mode"
         private const val KEY_LANGUAGE = "app_language"
@@ -40,6 +44,21 @@ class SessionManager(context: Context) {
 
     private val _emailState = MutableStateFlow(prefs.getString(KEY_EMAIL, "") ?: "")
     val emailState: StateFlow<String> = _emailState.asStateFlow()
+
+    private val _displayNameState = MutableStateFlow(prefs.getString(KEY_DISPLAY_NAME, "") ?: "")
+    val displayNameState: StateFlow<String> = _displayNameState.asStateFlow()
+
+    private val _phoneState = MutableStateFlow(prefs.getString(KEY_PHONE, "") ?: "")
+    val phoneState: StateFlow<String> = _phoneState.asStateFlow()
+
+    private val _addressState = MutableStateFlow(prefs.getString(KEY_ADDRESS, "") ?: "")
+    val addressState: StateFlow<String> = _addressState.asStateFlow()
+
+    private val _bioState = MutableStateFlow(prefs.getString(KEY_BIO, "") ?: "")
+    val bioState: StateFlow<String> = _bioState.asStateFlow()
+
+    private val _photoPathState = MutableStateFlow(prefs.getString(KEY_PHOTO_PATH, null))
+    val photoPathState: StateFlow<String?> = _photoPathState.asStateFlow()
 
     private val _serverUrlState = MutableStateFlow(prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL)
     val serverUrlState: StateFlow<String> = _serverUrlState.asStateFlow()
@@ -62,6 +81,14 @@ class SessionManager(context: Context) {
     fun getUserId(): String? = prefs.getString(KEY_USER_ID, null)
 
     fun getDisplayName(): String = prefs.getString(KEY_DISPLAY_NAME, "") ?: ""
+
+    fun getPhone(): String = prefs.getString(KEY_PHONE, "") ?: ""
+
+    fun getAddress(): String = prefs.getString(KEY_ADDRESS, "") ?: ""
+
+    fun getBio(): String = prefs.getString(KEY_BIO, "") ?: ""
+
+    fun getPhotoPath(): String? = prefs.getString(KEY_PHOTO_PATH, null)
 
     fun getServerUrl(): String = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
 
@@ -113,6 +140,83 @@ class SessionManager(context: Context) {
         _tokenState.value = token
         _roleState.value = safeRole
         _emailState.value = safeEmail
+        _displayNameState.value = safeDisplayName
+    }
+
+    fun updateProfile(
+        displayName: String,
+        email: String,
+        phone: String,
+        address: String,
+        bio: String,
+        category: String
+    ) {
+        val cleanName = displayName.trim()
+        val cleanEmail = email.trim()
+        val cleanPhone = phone.trim()
+        val cleanAddress = address.trim()
+        val cleanBio = bio.trim()
+        val cleanCategory = category.trim().ifBlank { getCategory() }
+        val previousEmail = prefs.getString(KEY_EMAIL, "")?.trim()?.lowercase().orEmpty()
+
+        val editor = prefs.edit()
+            .putString(KEY_DISPLAY_NAME, cleanName)
+            .putString(KEY_EMAIL, cleanEmail)
+            .putString(KEY_PHONE, cleanPhone)
+            .putString(KEY_ADDRESS, cleanAddress)
+            .putString(KEY_BIO, cleanBio)
+            .putString(KEY_CATEGORY, cleanCategory)
+
+        if (previousEmail.isNotBlank() && hasLocalAccount(previousEmail)) {
+            val normalizedPrev = normalizeAccountKey(previousEmail)
+            editor.putString("local_acc_${previousEmail}_name", cleanName)
+            editor.putString("local_acc_${previousEmail}_category", cleanCategory)
+            editor.putString("local_acc_${normalizedPrev}_name", cleanName)
+            editor.putString("local_acc_${normalizedPrev}_category", cleanCategory)
+        }
+        editor.apply()
+
+        _displayNameState.value = cleanName
+        _emailState.value = cleanEmail
+        _phoneState.value = cleanPhone
+        _addressState.value = cleanAddress
+        _bioState.value = cleanBio
+        _categoryState.value = cleanCategory
+    }
+
+    fun updateProfilePhoto(photoPath: String?) {
+        val oldPath = prefs.getString(KEY_PHOTO_PATH, null)
+        if (!oldPath.isNullOrBlank() && oldPath != photoPath) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
+        val editor = prefs.edit()
+        if (photoPath.isNullOrBlank()) {
+            editor.remove(KEY_PHOTO_PATH)
+        } else {
+            editor.putString(KEY_PHOTO_PATH, photoPath)
+        }
+        editor.apply()
+        _photoPathState.value = photoPath?.takeIf { it.isNotBlank() }
+    }
+
+    fun clearProfileDetails() {
+        val oldPath = prefs.getString(KEY_PHOTO_PATH, null)
+        if (!oldPath.isNullOrBlank()) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
+        prefs.edit()
+            .remove(KEY_DISPLAY_NAME)
+            .remove(KEY_PHONE)
+            .remove(KEY_ADDRESS)
+            .remove(KEY_BIO)
+            .remove(KEY_PHOTO_PATH)
+            .apply()
+
+        _displayNameState.value = ""
+        _phoneState.value = ""
+        _addressState.value = ""
+        _bioState.value = ""
+        _photoPathState.value = null
     }
 
     fun registerLocalAccount(email: String, password: String?, fullName: String?, category: String, role: String) {
@@ -191,6 +295,10 @@ class SessionManager(context: Context) {
     }
 
     fun clearSession() {
+        val oldPath = prefs.getString(KEY_PHOTO_PATH, null)
+        if (!oldPath.isNullOrBlank()) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
         prefs.edit()
             .remove(KEY_TOKEN)
             .remove(KEY_USER_ID)
@@ -198,10 +306,19 @@ class SessionManager(context: Context) {
             .remove(KEY_ROLE)
             .remove(KEY_DISPLAY_NAME)
             .remove(KEY_CATEGORY)
+            .remove(KEY_PHONE)
+            .remove(KEY_ADDRESS)
+            .remove(KEY_BIO)
+            .remove(KEY_PHOTO_PATH)
             .apply()
         _tokenState.value = null
         _roleState.value = "RESIDENT"
         _categoryState.value = "Household recycling"
         _emailState.value = ""
+        _displayNameState.value = ""
+        _phoneState.value = ""
+        _addressState.value = ""
+        _bioState.value = ""
+        _photoPathState.value = null
     }
 }

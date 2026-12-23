@@ -1,9 +1,19 @@
 package com.wasteinfoai.features.auth
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,13 +24,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wasteinfoai.R
 import com.wasteinfoai.features.common.LanguageSelectionDialog
+import java.io.File
+import java.io.FileOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,50 +98,20 @@ fun LoginScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (uiState.isLoggedIn) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.auth_active_session), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Email: ${uiState.email}", style = MaterialTheme.typography.bodyMedium)
-                        Text(stringResource(R.string.auth_active_category, uiState.category), style = MaterialTheme.typography.bodyMedium)
-                        Text(stringResource(R.string.auth_active_role, uiState.role), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (onNavigateToDashboard != null) {
-                                Button(
-                                    onClick = { onNavigateToDashboard(uiState.role) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.auth_open_dashboard))
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.logout()
-                                    onLogoutSuccess?.invoke()
-                                },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.auth_logout))
-                            }
-                        }
+                UserProfileSection(
+                    uiState = uiState,
+                    onSaveProfile = { name, email, phone, address, bio, category ->
+                        viewModel.saveProfile(name, email, phone, address, bio, category)
+                    },
+                    onUpdatePhoto = { path -> viewModel.updateProfilePhoto(path) },
+                    onRemoveAllDetails = { viewModel.removeAllProfileDetails() },
+                    onClearMessages = { viewModel.clearMessages() },
+                    onNavigateToDashboard = onNavigateToDashboard,
+                    onLogout = {
+                        viewModel.logout()
+                        onLogoutSuccess?.invoke()
                     }
-                }
+                )
             } else {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -448,6 +437,597 @@ fun LoginScreen(
                 }
 
             }
+        }
+    }
+}
+
+private val PROFILE_CATEGORIES = listOf(
+    "Household recycling",
+    "Community group",
+    "E-waste & municipal",
+    "Plastic reduction",
+    "Education / School",
+    "Reviewer / Other"
+)
+
+private fun copyUriToProfilePhoto(context: android.content.Context, uri: Uri): String? {
+    return runCatching {
+        val outFile = File(context.filesDir, "profile_photo_${System.currentTimeMillis()}.jpg")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(outFile).use { output ->
+                input.copyTo(output)
+            }
+        } ?: return null
+        if (outFile.length() > 0L) outFile.absolutePath else {
+            outFile.delete()
+            null
+        }
+    }.getOrNull()
+}
+
+private fun decodeSampledProfileBitmap(path: String?, reqSize: Int = 360): Bitmap? {
+    if (path.isNullOrBlank()) return null
+    val file = File(path)
+    if (!file.exists() || file.length() == 0L) return null
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > reqSize * 2 || bounds.outHeight / sample > reqSize * 2) {
+            sample *= 2
+        }
+        BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }.getOrNull()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UserProfileSection(
+    uiState: AuthUiState,
+    onSaveProfile: (String, String, String, String, String, String) -> Boolean,
+    onUpdatePhoto: (String?) -> Unit,
+    onRemoveAllDetails: () -> Unit,
+    onClearMessages: () -> Unit,
+    onNavigateToDashboard: ((String) -> Unit)?,
+    onLogout: () -> Unit
+) {
+    val context = LocalContext.current
+    var isEditing by remember { mutableStateOf(false) }
+    var showRemoveDetailsDialog by remember { mutableStateOf(false) }
+    var showRemovePhotoDialog by remember { mutableStateOf(false) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+
+    var nameInput by remember(uiState.displayName, isEditing) { mutableStateOf(uiState.displayName) }
+    var emailInput by remember(uiState.email, isEditing) { mutableStateOf(uiState.email) }
+    var phoneInput by remember(uiState.phone, isEditing) { mutableStateOf(uiState.phone) }
+    var addressInput by remember(uiState.address, isEditing) { mutableStateOf(uiState.address) }
+    var bioInput by remember(uiState.bio, isEditing) { mutableStateOf(uiState.bio) }
+    var categoryInput by remember(uiState.category, isEditing) { mutableStateOf(uiState.category) }
+
+    val profileBitmap = remember(uiState.photoPath) { decodeSampledProfileBitmap(uiState.photoPath) }
+    val hasAnyDetails = uiState.displayName.isNotBlank() ||
+        uiState.phone.isNotBlank() ||
+        uiState.address.isNotBlank() ||
+        uiState.bio.isNotBlank() ||
+        !uiState.photoPath.isNullOrBlank()
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val savedPath = copyUriToProfilePhoto(context, uri)
+            if (savedPath != null) {
+                onUpdatePhoto(savedPath)
+            }
+        }
+    }
+
+    if (showRemovePhotoDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemovePhotoDialog = false },
+            title = { Text("Remove Profile Photo") },
+            text = { Text("Are you sure you want to remove your profile photo?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemovePhotoDialog = false
+                        onUpdatePhoto(null)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemovePhotoDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showRemoveDetailsDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDetailsDialog = false },
+            title = { Text("Remove User Details") },
+            text = { Text("This will remove your name, phone number, address, bio, and profile photo. You will stay signed in.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveDetailsDialog = false
+                        isEditing = false
+                        onRemoveAllDetails()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Remove All")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveDetailsDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Status feedback banners
+    if (uiState.successMessage != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = uiState.successMessage!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onClearMessages, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+
+    if (uiState.errorMessage != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = uiState.errorMessage!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onClearMessages, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+
+    // Profile Header Card with Avatar & Photo Controls
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickable { photoPickerLauncher.launch("image/*") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (profileBitmap != null) {
+                        Image(
+                            bitmap = profileBitmap.asImageBitmap(),
+                            contentDescription = "Profile photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        val initial = uiState.displayName.trim().firstOrNull()?.uppercaseChar()?.toString()
+                        if (initial != null) {
+                            Text(
+                                text = initial,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Default profile icon",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clickable { photoPickerLauncher.launch("image/*") }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (profileBitmap != null) Icons.Default.Edit else Icons.Default.AddAPhoto,
+                            contentDescription = if (profileBitmap != null) "Change photo" else "Add photo",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { photoPickerLauncher.launch("image/*") }) {
+                    Icon(
+                        imageVector = if (profileBitmap != null) Icons.Default.PhotoCamera else Icons.Default.AddPhotoAlternate,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (profileBitmap != null) "Change Photo" else "Add Photo")
+                }
+                if (profileBitmap != null) {
+                    TextButton(
+                        onClick = { showRemovePhotoDialog = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Remove Photo")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = uiState.displayName.ifBlank { "Add your name" },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (uiState.email.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = uiState.email,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                ) {
+                    Text(
+                        text = uiState.category,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f)
+                ) {
+                    Text(
+                        text = uiState.role,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    // Profile Details / Edit Card
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (isEditing) "Edit User Details" else "User Details",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (!isEditing) {
+                    TextButton(onClick = {
+                        onClearMessages()
+                        isEditing = true
+                    }) {
+                        Icon(
+                            imageVector = if (hasAnyDetails) Icons.Default.Edit else Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (hasAnyDetails) "Edit" else "Add Profile")
+                    }
+                }
+            }
+
+            if (isEditing) {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("Full Name") },
+                    placeholder = { Text("Enter your full name") },
+                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = { emailInput = it },
+                    label = { Text("Email / Identifier *") },
+                    placeholder = { Text("name@example.com or phone") },
+                    leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = phoneInput,
+                    onValueChange = { phoneInput = it },
+                    label = { Text("Phone Number") },
+                    placeholder = { Text("Enter phone number") },
+                    leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = addressInput,
+                    onValueChange = { addressInput = it },
+                    label = { Text("Address / Ward / Locality") },
+                    placeholder = { Text("Enter your address or locality") },
+                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = categoryExpanded,
+                    onExpandedChange = { categoryExpanded = !categoryExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = categoryInput,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Category") },
+                        leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = categoryExpanded,
+                        onDismissRequest = { categoryExpanded = false }
+                    ) {
+                        PROFILE_CATEGORIES.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option) },
+                                onClick = {
+                                    categoryInput = option
+                                    categoryExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = bioInput,
+                    onValueChange = { bioInput = it },
+                    label = { Text("Bio / Note") },
+                    placeholder = { Text("Short note about your recycling goal") },
+                    leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            onClearMessages()
+                            isEditing = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            val saved = onSaveProfile(
+                                nameInput,
+                                emailInput,
+                                phoneInput,
+                                addressInput,
+                                bioInput,
+                                categoryInput
+                            )
+                            if (saved) isEditing = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save")
+                    }
+                }
+            } else {
+                ProfileDetailRow(Icons.Default.Person, "Full Name", uiState.displayName)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ProfileDetailRow(Icons.Default.Email, "Email / Identifier", uiState.email)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ProfileDetailRow(Icons.Default.Phone, "Phone Number", uiState.phone)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ProfileDetailRow(Icons.Default.LocationOn, "Address / Locality", uiState.address)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ProfileDetailRow(Icons.Default.Category, "Category", uiState.category)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ProfileDetailRow(Icons.Default.VerifiedUser, "Role", uiState.role)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ProfileDetailRow(Icons.Default.Info, "Bio / Note", uiState.bio)
+
+                if (hasAnyDetails) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showRemoveDetailsDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Remove User Details")
+                    }
+                }
+            }
+        }
+    }
+
+    // Session Actions
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (onNavigateToDashboard != null) {
+            Button(
+                onClick = { onNavigateToDashboard(uiState.role) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.auth_open_dashboard))
+            }
+        }
+        OutlinedButton(
+            onClick = onLogout,
+            modifier = if (onNavigateToDashboard == null) Modifier.fillMaxWidth() else Modifier,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.auth_logout))
+        }
+    }
+}
+
+@Composable
+private fun ProfileDetailRow(
+    icon: ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value.ifBlank { "Not added" },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (value.isNotBlank()) FontWeight.Medium else FontWeight.Normal,
+                color = if (value.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
         }
     }
 }

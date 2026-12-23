@@ -25,4 +25,8 @@ class ScanRepository(private val scanDao: ScanDao) {
     suspend fun deleteScan(id: Long) = withContext(Dispatchers.IO) {
         scanDao.deleteScan(id)
     }
+
+    suspend fun deleteAllScans() = withContext(Dispatchers.IO) {
+        scanDao.clearAll()
+    }
 }

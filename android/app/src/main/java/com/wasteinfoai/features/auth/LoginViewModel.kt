@@ -12,6 +12,11 @@ import kotlinx.coroutines.launch
 
 data class AuthUiState(
     val email: String = "",
+    val displayName: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val bio: String = "",
+    val photoPath: String? = null,
     val role: String = "RESIDENT",
     val category: String = "Household recycling",
     val serverUrl: String = "http://10.0.2.2:8000/",
@@ -29,6 +34,11 @@ class LoginViewModel(
     private val _uiState = MutableStateFlow(
         AuthUiState(
             email = sessionManager.emailState.value,
+            displayName = sessionManager.getDisplayName(),
+            phone = sessionManager.getPhone(),
+            address = sessionManager.getAddress(),
+            bio = sessionManager.getBio(),
+            photoPath = sessionManager.getPhotoPath(),
             role = sessionManager.getRole(),
             category = sessionManager.getCategory(),
             serverUrl = sessionManager.getServerUrl(),
@@ -74,6 +84,11 @@ class LoginViewModel(
                         isLoading = false,
                         isLoggedIn = true,
                         email = res.data.email,
+                        displayName = sessionManager.getDisplayName(),
+                        phone = sessionManager.getPhone(),
+                        address = sessionManager.getAddress(),
+                        bio = sessionManager.getBio(),
+                        photoPath = sessionManager.getPhotoPath(),
                         role = res.data.role.ifBlank { defaultRole },
                         category = category,
                         errorMessage = null,
@@ -113,6 +128,11 @@ class LoginViewModel(
                             isLoading = false,
                             isLoggedIn = true,
                             email = cleanEmail,
+                            displayName = sessionManager.getDisplayName(),
+                            phone = sessionManager.getPhone(),
+                            address = sessionManager.getAddress(),
+                            bio = sessionManager.getBio(),
+                            photoPath = sessionManager.getPhotoPath(),
                             role = savedRole,
                             category = savedCategory,
                             errorMessage = null,
@@ -252,12 +272,94 @@ class LoginViewModel(
         _uiState.value = _uiState.value.copy(
             isLoggedIn = true,
             email = email,
+            displayName = sessionManager.getDisplayName(),
+            phone = sessionManager.getPhone(),
+            address = sessionManager.getAddress(),
+            bio = sessionManager.getBio(),
+            photoPath = sessionManager.getPhotoPath(),
             role = role,
             category = category,
             errorMessage = null,
             successMessage = "Logged in as $category ($role)"
         )
         onDone()
+    }
+
+    fun saveProfile(
+        displayName: String,
+        email: String,
+        phone: String,
+        address: String,
+        bio: String,
+        category: String
+    ): Boolean {
+        val cleanName = displayName.trim()
+        val cleanEmail = email.trim()
+        val cleanPhone = phone.trim()
+
+        if (cleanName.isNotEmpty() && cleanName.length < 2) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = "Full name must be at least 2 characters.",
+                successMessage = null
+            )
+            return false
+        }
+        if (cleanEmail.isBlank()) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = "Email or identifier cannot be empty.",
+                successMessage = null
+            )
+            return false
+        }
+        if (cleanPhone.isNotEmpty() && cleanPhone.replace(Regex("[^0-9]"), "").length < 7) {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = "Please enter a valid phone number.",
+                successMessage = null
+            )
+            return false
+        }
+
+        sessionManager.updateProfile(
+            displayName = cleanName,
+            email = cleanEmail,
+            phone = cleanPhone,
+            address = address,
+            bio = bio,
+            category = category
+        )
+        _uiState.value = _uiState.value.copy(
+            displayName = cleanName,
+            email = cleanEmail,
+            phone = cleanPhone,
+            address = address.trim(),
+            bio = bio.trim(),
+            category = category.trim().ifBlank { _uiState.value.category },
+            errorMessage = null,
+            successMessage = "Profile updated successfully."
+        )
+        return true
+    }
+
+    fun updateProfilePhoto(photoPath: String?) {
+        sessionManager.updateProfilePhoto(photoPath)
+        _uiState.value = _uiState.value.copy(
+            photoPath = photoPath?.takeIf { it.isNotBlank() },
+            errorMessage = null,
+            successMessage = if (photoPath.isNullOrBlank()) "Profile photo removed." else "Profile photo updated."
+        )
+    }
+
+    fun removeAllProfileDetails() {
+        sessionManager.clearProfileDetails()
+        _uiState.value = _uiState.value.copy(
+            displayName = "",
+            phone = "",
+            address = "",
+            bio = "",
+            photoPath = null,
+            errorMessage = null,
+            successMessage = "Profile details removed."
+        )
     }
 
     fun switchRole(role: String) {

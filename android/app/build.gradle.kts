@@ -95,9 +95,6 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // OpenCV for real-time computer vision & object contour detection
-    implementation("org.opencv:opencv:4.10.0")
-
     // ML Kit Vision Services (Offline on-device detection, OCR, and packaging barcode scanning)
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.google.mlkit:object-detection:17.0.2")
@@ -124,7 +121,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
     // ExecuTorch Android runtime
-    implementation("org.pytorch:executorch-android:0.6.0")
+    implementation("org.pytorch:executorch-android:1.7.0")
 
     // OpenStreetMap for Android (100% Offline Real-World Map & Tile Caching)
     implementation("org.osmdroid:osmdroid-android:6.1.18")

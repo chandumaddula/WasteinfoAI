@@ -133,8 +133,9 @@ class CloudAssistantClient(
     fun isGeminiConfigured(): Boolean = getApiKey().isNotBlank()
 
     fun isEligible(): Boolean {
+        if (!config.isEnabled) return false
         if (!isOnline()) return false
-        return isGeminiConfigured() || (config.isEnabled && config.backendUrl.isNotBlank())
+        return isGeminiConfigured() || config.backendUrl.isNotBlank()
     }
 
     private fun isOnline(): Boolean {

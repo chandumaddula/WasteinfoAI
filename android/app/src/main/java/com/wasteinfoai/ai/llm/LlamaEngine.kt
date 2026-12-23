@@ -51,10 +51,7 @@ class LlamaEngine(
             }
             try {
                 val module = LlmModule(modelFile.absolutePath, tokenizerFile.absolutePath, 0.7f)
-                val loadCode = module.load()
-                if (loadCode != 0) {
-                    return@withLock Result.failure(IllegalStateException("Failed to load LlmModule, error code: $loadCode"))
-                }
+                module.load()
                 llmModule = module
                 isInitialized = true
                 Log.i(TAG, "ExecuTorch LlmModule loaded successfully")
@@ -80,20 +77,14 @@ class LlamaEngine(
             val output = StringBuilder()
             try {
                 module.generate(prompt, maxTokens, object : LlmCallback {
-                    override fun onResult(token: String?) {
+                    override fun onResult(result: String) {
                         // Native generate() cannot be cancelled by coroutines: stop it on the next token.
                         if (job != null && !job.isActive) {
                             stop()
                             return
                         }
-                        if (token != null) {
-                            output.append(token)
-                            onToken(token)
-                        }
-                    }
-
-                    override fun onStats(tokensPerSecond: Float) {
-                        Log.d(TAG, "Llama generation speed: $tokensPerSecond tokens/sec")
+                        output.append(result)
+                        onToken(result)
                     }
                 })
                 Result.success(output.toString())

@@ -13,7 +13,7 @@ class LanguageManagerTest {
     @Test
     fun testFiveSupportedLanguagesConfigured() {
         val langs = LanguageManager.SUPPORTED_LANGUAGES
-        assertEquals("Must support exactly 5 languages", 5, langs.size)
+        assertEquals("Must support 9 languages", 9, langs.size)
 
         val codes = langs.map { it.code }
         assertTrue("Must include English (en)", codes.contains("en"))

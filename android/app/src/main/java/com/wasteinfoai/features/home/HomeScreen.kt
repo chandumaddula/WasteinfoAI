@@ -179,12 +179,6 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.home_ai_scanner_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = onNavigateToCamera,

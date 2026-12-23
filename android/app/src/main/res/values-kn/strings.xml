@@ -3,7 +3,7 @@
     <string name="app_name">WasteinfoAI</string>
     <string name="app_tagline">ಆಫ್‌ಲೈನ್ AI ತ್ಯಾಜ್ಯ ನಿರ್ವಹಣೆ ಮತ್ತು ನೈರ್ಮಲ್ಯ</string>
     <string name="assistant_name">ಬಾಟಲ್ AI (Bottle AI)</string>
-    <string name="assistant_title">ಬಾಟಲ್ AI</string>
+    <string name="assistant_title">ಬಾಟಲ್</string>
     <string name="assistant_subtitle">ಆಫ್‌ಲೈನ್ ಪರಿಸರ ಸಹಾಯಕ</string>
     <string name="assistant_greeting">ನಮಸ್ಕಾರ! ನಾನು ಬಾಟಲ್, ನಿಮ್ಮ ಆಫ್‌ಲೈನ್ ತ್ಯಾಜ್ಯ ಮತ್ತು ಮರುಬಳಕೆ ಸಹಾಯಕ. ಈ ವಸ್ತುವನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ವಿಲೇವಾರಿ ಮಾಡಲು ಅಥವಾ ಮರುಬಳಕೆ ಮಾಡಲು ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?</string>
     <string name="assistant_typing">ಬಾಟಲ್ AI ಯೋಚಿಸುತ್ತಿದೆ…</string>
