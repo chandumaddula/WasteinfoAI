@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     cors_allow_credentials: bool = False
 
+    # Gemini / Bottle Online AI Assistant
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_models: str = "gemini-2.5-flash,gemini-2.0-flash"
+    gemini_timeout_seconds: float = Field(default=10.0, gt=0, le=60.0)
+    assistant_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
+
     # ------------------------------------------------------------------ validators
     @field_validator("api_v1_prefix")
     @classmethod
@@ -102,6 +108,10 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    @property
+    def gemini_model_list(self) -> list[str]:
+        return [m.strip() for m in self.gemini_models.split(",") if m.strip()]
 
     @property
     def sqlalchemy_url(self) -> URL:

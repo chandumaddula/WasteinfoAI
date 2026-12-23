@@ -56,9 +56,9 @@ class LlamaEngine(
                 isInitialized = true
                 Log.i(TAG, "ExecuTorch LlmModule loaded successfully")
                 Result.success(Unit)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to instantiate ExecuTorch LlmModule", e)
-                Result.failure(e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to instantiate ExecuTorch LlmModule", t)
+                Result.failure(t)
             }
         }
     }
@@ -88,9 +88,9 @@ class LlamaEngine(
                     }
                 })
                 Result.success(output.toString())
-            } catch (e: Exception) {
-                Log.e(TAG, "Llama generation failed", e)
-                Result.failure(e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Llama generation failed", t)
+                Result.failure(t)
             }
         }
     }

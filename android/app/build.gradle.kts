@@ -22,19 +22,17 @@ android {
 
         buildConfigField("String", "LLM_MODEL_DOWNLOAD_URL", "\"https://huggingface.co/datasets/wasteinfoAI/models/resolve/main/llama3_2_1b_instruct_q4.pte\"")
         buildConfigField("String", "LLM_TOKENIZER_DOWNLOAD_URL", "\"https://huggingface.co/datasets/wasteinfoAI/models/resolve/main/tokenizer.bin\"")
-        buildConfigField("String", "CLOUD_ASSISTANT_URL", "\"\"")
-
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
             if (f.exists()) {
                 f.inputStream().use { load(it) }
             }
         }
-        val geminiApiKey = (project.findProperty("GEMINI_API_KEY") as? String)
-            ?: localProps.getProperty("GEMINI_API_KEY")
-            ?: System.getenv("GEMINI_API_KEY")
-            ?: ""
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        val cloudAssistantUrl = (project.findProperty("CLOUD_ASSISTANT_URL") as? String)
+            ?: localProps.getProperty("CLOUD_ASSISTANT_URL")
+            ?: System.getenv("CLOUD_ASSISTANT_URL")
+            ?: "http://10.0.2.2:8000"
+        buildConfigField("String", "CLOUD_ASSISTANT_URL", "\"$cloudAssistantUrl\"")
     }
 
     buildTypes {

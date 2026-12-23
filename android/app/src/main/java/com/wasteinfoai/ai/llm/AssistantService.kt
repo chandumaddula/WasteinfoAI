@@ -25,7 +25,8 @@ class AssistantService(
     private val llamaEngine: LlamaEngine,
     private val ruleEngine: DisposalRuleEngine,
     private val cloudClient: CloudAssistantClient = CloudAssistantClient(),
-    private val offlineResponder: OfflineResponder = OfflineResponder()
+    private val offlineResponder: OfflineResponder = OfflineResponder(),
+    private val enableLocalLlama: Boolean = false
 ) {
 
     companion object {
@@ -128,8 +129,8 @@ class AssistantService(
             }
         }
 
-        // 2. On-Device Llama Engine (ExecuTorch)
-        if (candidateText == null && llamaEngine.isModelAvailable) {
+        // 2. On-Device Llama Engine (ExecuTorch) - disabled by default to prevent OOM/native crashes on downloaded weights
+        if (enableLocalLlama && candidateText == null && llamaEngine.isModelAvailable) {
             val llamaReply = generateWithLlama(effectiveContext, rule, message, history, onToken)
             if (isValidLlmText(llamaReply)) {
                 candidateText = sanitizeLlmText(llamaReply!!)

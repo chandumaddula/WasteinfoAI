@@ -42,7 +42,10 @@ data class AssistantUiState(
     val speechError: String? = null,
     val isModelDownloaded: Boolean = false,
     val modelDownloadState: ModelDownloadState = ModelDownloadState.Idle,
-    val isGeminiConfigured: Boolean = false
+    val isGeminiConfigured: Boolean = false,
+    val isOnline: Boolean = false,
+    val activeModelLabel: String? = null,
+    val cloudError: String? = null
 )
 
 class AssistantViewModel(
@@ -58,14 +61,24 @@ class AssistantViewModel(
     private val activeLanguageCode: String
         get() = languageManager?.currentLanguage?.value ?: "en"
 
-    private val _uiState = MutableStateFlow(AssistantUiState(isGeminiConfigured = cloudClient?.isGeminiConfigured() == true))
+    private val _uiState = MutableStateFlow(
+        AssistantUiState(
+            isGeminiConfigured = cloudClient?.isGeminiConfigured() == true,
+            isOnline = cloudClient?.isNetworkAvailable() == true
+        )
+    )
     val uiState: StateFlow<AssistantUiState> = _uiState.asStateFlow()
 
     private val dialogueBuffer = DialogueBuffer(maxMessages = 6)
     private var currentGenerationJob: Job? = null
 
     init {
-        _uiState.update { it.copy(isGeminiConfigured = cloudClient?.isGeminiConfigured() == true) }
+        _uiState.update {
+            it.copy(
+                isGeminiConfigured = cloudClient?.isGeminiConfigured() == true,
+                isOnline = cloudClient?.isNetworkAvailable() == true
+            )
+        }
         // Observe model download status if manager is available
         llmModelManager?.let { mgr ->
             viewModelScope.launch {
@@ -152,6 +165,8 @@ class AssistantViewModel(
         stopSpeaking()
         currentGenerationJob?.cancel()
 
+        val previousHistory = dialogueBuffer.getHistory()
+
         val userMsg = ChatMessage(text = query, isUser = true)
         dialogueBuffer.addMessage(userMsg)
 
@@ -171,7 +186,7 @@ class AssistantViewModel(
             val response = assistantService.reply(
                 context = _uiState.value.context,
                 message = query,
-                history = dialogueBuffer.getHistory()
+                history = previousHistory
             ) { token ->
                 // Token streaming callback
                 responseBuilder.append(token)
@@ -204,7 +219,12 @@ class AssistantViewModel(
                     messages = updated,
                     isGenerating = false,
                     suggestedChips = newChips,
-                    isGeminiConfigured = cloudClient?.isGeminiConfigured() == true
+                    isGeminiConfigured = cloudClient?.isGeminiConfigured() == true,
+                    isOnline = cloudClient?.isNetworkAvailable() == true,
+                    activeModelLabel = if (response.isLlmGenerated) response.modelBadge else null,
+                    cloudError = if (!response.isLlmGenerated && cloudClient?.isNetworkAvailable() == true && cloudClient.isGeminiConfigured()) {
+                        cloudClient.lastError
+                    } else null
                 )
             }
         }
@@ -214,12 +234,24 @@ class AssistantViewModel(
 
     fun saveGeminiApiKey(key: String) {
         cloudClient?.saveApiKey(key)
-        _uiState.update { it.copy(isGeminiConfigured = cloudClient?.isGeminiConfigured() == true) }
+        _uiState.update {
+            it.copy(
+                isGeminiConfigured = cloudClient?.isGeminiConfigured() == true,
+                isOnline = cloudClient?.isNetworkAvailable() == true,
+                cloudError = null
+            )
+        }
     }
 
     fun clearGeminiApiKey() {
         cloudClient?.clearApiKey()
-        _uiState.update { it.copy(isGeminiConfigured = false) }
+        _uiState.update {
+            it.copy(
+                isGeminiConfigured = false,
+                activeModelLabel = null,
+                cloudError = null
+            )
+        }
     }
 
     fun stopGeneration() {

@@ -55,7 +55,6 @@ fun AssistantScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
-    var showAiConfigDialog by remember { mutableStateOf(false) }
 
     // Audio recording permission launcher
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -103,10 +102,13 @@ fun AssistantScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(stringResource(R.string.assistant_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            val subtitleText = when {
+                                uiState.activeModelLabel != null && uiState.isOnline -> "Online AI"
+                                uiState.isGeminiConfigured && uiState.isOnline && uiState.cloudError == null -> "Online AI"
+                                else -> "Offline Chatbot"
+                            }
                             Text(
-                                if (uiState.isGeminiConfigured) "⚡ Gemini 1.5 Flash (Humanized AI)"
-                                else if (uiState.isModelDownloaded) "On-Device Llama 3.2 AI"
-                                else stringResource(R.string.assistant_subtitle),
+                                subtitleText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -119,13 +121,6 @@ fun AssistantScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showAiConfigDialog = true }) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = "AI Mode Settings",
-                            tint = if (uiState.isGeminiConfigured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     var showLanguageMenu by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { showLanguageMenu = true }) {
@@ -158,14 +153,6 @@ fun AssistantScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Offline Brain Model Banner (Shown if model is not yet downloaded)
-            ModelDownloadBanner(
-                isDownloaded = uiState.isModelDownloaded,
-                downloadState = uiState.modelDownloadState,
-                onDownloadClicked = { viewModel.downloadLlmModel() },
-                onCancelClicked = { viewModel.cancelModelDownload() }
-            )
-
             // Active Item Context Card (User-Friendly Scan Context)
             val displayItem = uiState.currentItemName ?: uiState.currentCategory
             if (displayItem.isNotBlank() && displayItem != "plastic") {
@@ -422,77 +409,6 @@ fun AssistantScreen(
             }
         }
     }
-
-    if (showAiConfigDialog) {
-        var apiKeyInput by remember { mutableStateOf(viewModel.getGeminiApiKey()) }
-        AlertDialog(
-            onDismissRequest = { showAiConfigDialog = false },
-            icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Bottle AI Reasoning Engine") },
-            text = {
-                Column {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (uiState.isGeminiConfigured) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (uiState.isGeminiConfigured) "⚡ Status: Gemini 1.5 Flash Active" else "📦 Status: Offline Rule-Grounded Mode",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "To enable humanized, conversational AI answers for any question, enter your Google Gemini API key below. When blank or offline, Bottle AI uses verified statutory rules.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
-                        label = { Text("Gemini API Key") },
-                        placeholder = { Text("AIzaSy...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.saveGeminiApiKey(apiKeyInput)
-                        showAiConfigDialog = false
-                    }
-                ) {
-                    Text("Save Key")
-                }
-            },
-            dismissButton = {
-                if (uiState.isGeminiConfigured) {
-                    TextButton(
-                        onClick = {
-                            viewModel.clearGeminiApiKey()
-                            apiKeyInput = ""
-                            showAiConfigDialog = false
-                        }
-                    ) {
-                        Text("Clear Key", color = MaterialTheme.colorScheme.error)
-                    }
-                } else {
-                    TextButton(onClick = { showAiConfigDialog = false }) {
-                        Text("Close")
-                    }
-                }
-            }
-        )
-    }
 }
 
 @Composable
@@ -653,7 +569,7 @@ fun BottleChatBubble(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = message.modelBadge ?: "Gemini AI",
+                            text = if (message.modelBadge?.contains("Llama", ignoreCase = true) == true) "On-Device AI" else "Online AI",
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
